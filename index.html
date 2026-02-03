@@ -1,0 +1,429 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Stage 2 Physics – Projectile Questions</title>
+  <style>
+    :root{
+      --pad: 14px; --radius: 14px; --border: #e6e6e6;
+      --text: #111; --muted: #666; --bg: #fff;
+      --btn: #111; --btnText: #fff;
+    }
+    *{ box-sizing:border-box; }
+    body{
+      margin:0; background:var(--bg); color:var(--text);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      line-height: 1.35;
+    }
+    .wrap{ max-width: 860px; margin: 0 auto; padding: var(--pad); }
+    .panel{
+      padding: var(--pad);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      display:flex; flex-direction:column; gap:10px;
+    }
+    h1{ font-size: 18px; margin:0; letter-spacing:-0.2px; }
+    .muted{ color:var(--muted); font-size: 13px; }
+    .controls{
+      display:grid;
+      grid-template-columns: 1fr 1fr;
+      gap:10px;
+    }
+    .controls .full{ grid-column: 1 / -1; }
+    label{ font-size: 13px; display:block; margin-bottom: 6px; color: var(--muted); }
+    select, input{
+      width:100%;
+      padding: 10px 10px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background:#fff;
+      font-size: 14px;
+    }
+    button{
+      width:100%;
+      padding: 12px 12px;
+      border: 0;
+      border-radius: 12px;
+      background: var(--btn);
+      color: var(--btnText);
+      font-size: 15px;
+      cursor:pointer;
+    }
+    button:active{ transform: translateY(1px); }
+    .card{
+      margin-top: 12px;
+      padding: var(--pad);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+    }
+    .kicker{ font-weight:700; font-size:14px; margin:0 0 8px; }
+    .qtext{ font-size: 15px; margin: 0 0 6px; }
+    .parts{ margin: 10px 0 0 0; padding-left: 18px; }
+    .parts li{ margin: 8px 0; }
+    .tips{
+      margin-top: 10px;
+      padding: 10px;
+      border-radius: 12px;
+      background: #fafafa;
+      border: 1px dashed var(--border);
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .answer{
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px dashed var(--border);
+    }
+    ol{ margin: 8px 0 0 18px; padding:0; }
+    li{ margin: 6px 0; }
+    .hidden{ display:none; }
+    .mono{ font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; }
+    .eq{ font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; }
+  </style>
+</head>
+
+<body>
+  <div class="wrap">
+    <div class="panel">
+      <h1>Stage 2 Physics – Random Projectile Questions</h1>
+      <div class="muted">Assume no air resistance. Use components and treat horizontal/vertical independently.</div>
+
+      <div class="controls">
+        <div class="full">
+          <button id="btn">New question</button>
+        </div>
+
+        <div>
+          <label for="mode">Mode</label>
+          <select id="mode">
+            <option value="horizontal" selected>Horizontal projection</option>
+            <option value="unilevel">Uni-level projection (same launch/landing height)</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="difficulty">Difficulty</label>
+          <select id="difficulty">
+            <option value="easy">Easy</option>
+            <option value="medium" selected>Medium</option>
+            <option value="hard">Hard</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="show">Show answers</label>
+          <select id="show">
+            <option value="yes" selected>Yes</option>
+            <option value="no">No</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="sf">Sig figs (answers)</label>
+          <select id="sf">
+            <option value="2">2 s.f.</option>
+            <option value="3" selected>3 s.f.</option>
+            <option value="4">4 s.f.</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="g">g (m/s²)</label>
+          <input id="g" type="number" step="0.1" value="9.8" />
+        </div>
+
+        <div>
+          <label for="degMode">Angles</label>
+          <select id="degMode">
+            <option value="nice" selected>Nice angles (30°, 35°, 40°, 45°, 50°, 60°)</option>
+            <option value="any">Any angle (25°–65°)</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="kicker">Question</div>
+      <p class="qtext" id="stem"></p>
+      <ol class="parts" id="parts"></ol>
+
+      <div class="tips" id="tips"></div>
+
+      <div class="answer" id="answerWrap">
+        <div class="kicker">Worked answers</div>
+        <div id="answers"></div>
+      </div>
+    </div>
+  </div>
+
+<script>
+  // ---------- helpers ----------
+  const pick = (arr) => arr[Math.floor(Math.random()*arr.length)];
+  const rnd = (min,max) => Math.random()*(max-min)+min;
+  const rndi = (min,max) => Math.floor(rnd(min,max+1));
+
+  function sigFig(x, n){
+    if (!isFinite(x)) return "—";
+    if (x === 0) return "0";
+    const sign = x < 0 ? "-" : "";
+    x = Math.abs(x);
+    const p = Math.floor(Math.log10(x));
+    const factor = Math.pow(10, n - 1 - p);
+    const val = Math.round(x * factor) / factor;
+    return sign + val.toString();
+  }
+  function rad(deg){ return deg * Math.PI / 180; }
+  function cosd(deg){ return Math.cos(rad(deg)); }
+  function sind(deg){ return Math.sin(rad(deg)); }
+  function tand(deg){ return Math.tan(rad(deg)); }
+
+  function clamp(x,a,b){ return Math.max(a, Math.min(b, x)); }
+
+  // ---------- parameter generation ----------
+  function getAngle(degMode){
+    if(degMode === "nice") return pick([30,35,40,45,50,60]);
+    return Math.round(rnd(25,65));
+  }
+
+  function makeHorizontalParams(diff){
+    // Stage 2: a bit more variety, but keep it reasonable
+    let hChoices, uMin, uMax;
+    if(diff === "easy"){
+      hChoices = [4.9, 9.8, 12.3, 19.6];
+      uMin = 6; uMax = 16;
+    } else if(diff === "medium"){
+      hChoices = [9.8, 12.3, 19.6, 24.5, 29.4, 39.2];
+      uMin = 8; uMax = 24;
+    } else {
+      hChoices = [19.6, 24.5, 29.4, 39.2, 49.0, 58.8, 78.4];
+      uMin = 10; uMax = 32;
+    }
+    const h = pick(hChoices);                          // m
+    const u = Math.round(rnd(uMin,uMax)*10)/10;        // m/s
+    const contexts = ["a cliff edge", "a balcony", "a loading ramp", "a platform", "a stadium ledge", "a drone"];
+    const context = pick(contexts);
+
+    // For a later part, pick a time that is within flight time
+    return {h,u,context};
+  }
+
+  function makeUniLevelParams(diff, degMode){
+    let uMin,uMax;
+    if(diff === "easy"){ uMin=14; uMax=22; }
+    else if(diff === "medium"){ uMin=18; uMax=30; }
+    else { uMin=22; uMax=38; }
+
+    const u = Math.round(rnd(uMin,uMax)*10)/10;  // m/s
+    const theta = getAngle(degMode);             // degrees
+    const contexts = ["a soccer kick", "a tennis serve", "a rescue flare", "a cannon", "a javelin throw (ignore air)"];
+    const context = pick(contexts);
+
+    // Sometimes include a "target distance" part (for hard)
+    return {u,theta,context};
+  }
+
+  // ---------- question builders ----------
+  function horizontalQuestion(p,g,sfN,diff){
+    const tFlight = Math.sqrt(2*p.h/g);
+    const range = p.u * tFlight;
+    const vyImpact = g * tFlight;
+    const vImpact = Math.sqrt(p.u*p.u + vyImpact*vyImpact);
+    const impactAngle = Math.atan2(vyImpact, p.u) * 180/Math.PI;
+
+    // pick a time within flight for part question
+    let tSample = (diff==="easy") ? 0.5*tFlight : (diff==="medium") ? 0.65*tFlight : 0.75*tFlight;
+    // round to 2 dp for student friendliness
+    tSample = Math.round(tSample*100)/100;
+
+    const yAtT = 0.5*g*tSample*tSample;
+    const xAtT = p.u*tSample;
+    const vyAtT = g*tSample;
+    const vAtT = Math.sqrt(p.u*p.u + vyAtT*vyAtT);
+
+    const stem = `A small ball rolls off ${p.context} horizontally at <b>${p.u} m/s</b> from a height of <b>${p.h} m</b>.`;
+    const parts = [
+      `Calculate the <b>time of flight</b>.`,
+      `Calculate the <b>horizontal range</b> from the base.`,
+      `Calculate the <b>impact speed</b> and the <b>impact angle</b> below the horizontal.`,
+      `At <b>t = ${tSample} s</b>, find (i) the horizontal displacement, (ii) the vertical displacement, and (iii) the speed.`
+    ];
+
+    const tips = `
+      <b>Horizontal projection reminders</b><br>
+      <span class="eq">u<sub>x</sub> = constant</span>, <span class="eq">u<sub>y</sub>=0</span><br>
+      <span class="eq">h = ½ g t²</span>, <span class="eq">x = u t</span>, <span class="eq">v<sub>y</sub> = g t</span>, <span class="eq">v = √(v<sub>x</sub>² + v<sub>y</sub>²)</span>
+    `;
+
+    const answers = [
+      [
+        `Use vertical motion: <span class="eq">h = ½ g t²</span> → <span class="eq">t = √(2h/g)</span>`,
+        `t = √(2×${p.h}/${g}) = <b>${sigFig(tFlight,sfN)} s</b>`
+      ],
+      [
+        `Horizontal: <span class="eq">R = u t</span>`,
+        `R = ${p.u}×${sigFig(tFlight,sfN)} = <b>${sigFig(range,sfN)} m</b>`
+      ],
+      [
+        `Vertical impact velocity: <span class="eq">v<sub>y</sub>=gt</span> = ${g}×${sigFig(tFlight,sfN)} = <b>${sigFig(vyImpact,sfN)} m/s</b> (down)`,
+        `Impact speed: <span class="eq">v = √(u² + v<sub>y</sub>²)</span> = √(${p.u}² + ${sigFig(vyImpact,sfN)}²) = <b>${sigFig(vImpact,sfN)} m/s</b>`,
+        `Impact angle: <span class="eq">tanθ = v<sub>y</sub>/u</span> → θ = arctan(${sigFig(vyImpact,sfN)}/${p.u}) = <b>${sigFig(impactAngle,sfN)}°</b>`
+      ],
+      [
+        `At t = ${tSample} s:`,
+        `x = u t = ${p.u}×${tSample} = <b>${sigFig(xAtT,sfN)} m</b>`,
+        `y = ½ g t² = 0.5×${g}×${tSample}² = <b>${sigFig(yAtT,sfN)} m</b> down`,
+        `v<sub>y</sub> = g t = ${g}×${tSample} = <b>${sigFig(vyAtT,sfN)} m/s</b>`,
+        `speed v = √(u² + v<sub>y</sub>²) = √(${p.u}² + ${sigFig(vyAtT,sfN)}²) = <b>${sigFig(vAtT,sfN)} m/s</b>`
+      ]
+    ];
+
+    return {stem, parts, tips, answers};
+  }
+
+  function unilevelQuestion(p,g,sfN,diff){
+    const ux = p.u * cosd(p.theta);
+    const uy = p.u * sind(p.theta);
+
+    const tFlight = 2*uy/g;
+    const range = ux * tFlight;
+    const hMax = (uy*uy)/(2*g);
+
+    // pick a time inside flight for velocity/position part
+    let tSample = (diff==="easy") ? 0.25*tFlight : (diff==="medium") ? 0.4*tFlight : 0.6*tFlight;
+    tSample = Math.round(tSample*100)/100;
+
+    const xAtT = ux*tSample;
+    const yAtT = uy*tSample - 0.5*g*tSample*tSample;
+    const vyAtT = uy - g*tSample;
+    const speedAtT = Math.sqrt(ux*ux + vyAtT*vyAtT);
+
+    // extra hard part: required angle for a target distance at same speed (kept realistic)
+    let targetPart = null;
+    if(diff === "hard"){
+      const target = Math.round(clamp(range * rnd(0.7, 1.2), 25, 120)); // meters
+      // sin(2θ) = Rg/u^2
+      const s = (target*g)/(p.u*p.u);
+      // keep feasible (<=1)
+      const sClamped = clamp(s, 0.25, 0.95);
+      const theta1 = 0.5*Math.asin(sClamped) * 180/Math.PI;
+      const theta2 = 90 - theta1;
+      targetPart = {target, sClamped, theta1, theta2};
+    }
+
+    const stem = `A projectile is launched during ${p.context} with an initial speed of <b>${p.u} m/s</b> at an angle of <b>${p.theta}°</b> above the horizontal. It lands at the same height it was launched.`;
+
+    const parts = [
+      `Resolve the initial velocity into components <b>u<sub>x</sub></b> and <b>u<sub>y</sub></b>.`,
+      `Calculate the <b>time of flight</b>.`,
+      `Calculate the <b>horizontal range</b>.`,
+      `Calculate the <b>maximum height</b> above the launch point.`,
+      `At <b>t = ${tSample} s</b>, find (i) the position (x, y) and (ii) the velocity (v<sub>x</sub>, v<sub>y</sub>) and (iii) the speed.`
+    ];
+    if(targetPart){
+      parts.push(`Keeping the speed at <b>${p.u} m/s</b>, determine two possible launch angles that would give a range of approximately <b>${targetPart.target} m</b> (uni-level).`);
+    }
+
+    const tips = `
+      <b>Uni-level projection reminders</b><br>
+      Components: <span class="eq">u<sub>x</sub>=u cosθ</span>, <span class="eq">u<sub>y</sub>=u sinθ</span><br>
+      Flight time: <span class="eq">T = 2u sinθ / g</span><br>
+      Range: <span class="eq">R = u² sin(2θ) / g</span> or <span class="eq">R = u<sub>x</sub> T</span><br>
+      Max height: <span class="eq">H = u<sub>y</sub>² / (2g)</span>
+    `;
+
+    const answers = [
+      [
+        `u<sub>x</sub> = u cosθ = ${p.u} cos(${p.theta}°) = <b>${sigFig(ux,sfN)} m/s</b>`,
+        `u<sub>y</sub> = u sinθ = ${p.u} sin(${p.theta}°) = <b>${sigFig(uy,sfN)} m/s</b>`
+      ],
+      [
+        `Time of flight (same height): <span class="eq">T = 2u<sub>y</sub>/g</span>`,
+        `T = 2×${sigFig(uy,sfN)}/${g} = <b>${sigFig(tFlight,sfN)} s</b>`
+      ],
+      [
+        `Range: <span class="eq">R = u<sub>x</sub> T</span>`,
+        `R = ${sigFig(ux,sfN)}×${sigFig(tFlight,sfN)} = <b>${sigFig(range,sfN)} m</b>`
+      ],
+      [
+        `Max height: <span class="eq">H = u<sub>y</sub>²/(2g)</span>`,
+        `H = (${sigFig(uy,sfN)})²/(2×${g}) = <b>${sigFig(hMax,sfN)} m</b>`
+      ],
+      [
+        `At t = ${tSample} s:`,
+        `x = u<sub>x</sub> t = ${sigFig(ux,sfN)}×${tSample} = <b>${sigFig(xAtT,sfN)} m</b>`,
+        `y = u<sub>y</sub> t − ½ g t² = ${sigFig(uy,sfN)}×${tSample} − 0.5×${g}×${tSample}² = <b>${sigFig(yAtT,sfN)} m</b>`,
+        `v<sub>x</sub> = u<sub>x</sub> = <b>${sigFig(ux,sfN)} m/s</b>`,
+        `v<sub>y</sub> = u<sub>y</sub> − g t = ${sigFig(uy,sfN)} − ${g}×${tSample} = <b>${sigFig(vyAtT,sfN)} m/s</b>`,
+        `speed = √(v<sub>x</sub>² + v<sub>y</sub>²) = <b>${sigFig(speedAtT,sfN)} m/s</b>`
+      ]
+    ];
+
+    if(targetPart){
+      answers.push([
+        `Use uni-level range: <span class="eq">R = u² sin(2θ)/g</span> → <span class="eq">sin(2θ) = Rg/u²</span>`,
+        `sin(2θ) = (${targetPart.target}×${g})/(${p.u}²) ≈ <b>${sigFig((targetPart.target*g)/(p.u*p.u),sfN)}</b> (clipped to feasible: ${sigFig(targetPart.sClamped,sfN)})`,
+        `2θ = sin⁻¹(${sigFig(targetPart.sClamped,sfN)}) ⇒ θ ≈ <b>${sigFig(targetPart.theta1,sfN)}°</b>`,
+        `Second solution: θ₂ = 90° − θ₁ ≈ <b>${sigFig(targetPart.theta2,sfN)}°</b>`
+      ]);
+    }
+
+    return {stem, parts, tips, answers};
+  }
+
+  // ---------- render ----------
+  function render(q, show){
+    document.getElementById("stem").innerHTML = q.stem;
+
+    const partsEl = document.getElementById("parts");
+    partsEl.innerHTML = "";
+    q.parts.forEach((p)=> {
+      const li = document.createElement("li");
+      li.innerHTML = p;
+      partsEl.appendChild(li);
+    });
+
+    document.getElementById("tips").innerHTML = q.tips;
+
+    const ansWrap = document.getElementById("answerWrap");
+    ansWrap.classList.toggle("hidden", !show);
+
+    const ansEl = document.getElementById("answers");
+    ansEl.innerHTML = q.answers.map((block, i) => {
+      const label = String.fromCharCode(97+i); // a,b,c...
+      return `<div style="margin:10px 0 14px;">
+                <div class="kicker">(${label})</div>
+                <ol>${block.map(line => `<li>${line}</li>`).join("")}</ol>
+              </div>`;
+    }).join("");
+  }
+
+  function generate(){
+    const mode = document.getElementById("mode").value;
+    const diff = document.getElementById("difficulty").value;
+    const degMode = document.getElementById("degMode").value;
+    const g = parseFloat(document.getElementById("g").value) || 9.8;
+    const sfN = parseInt(document.getElementById("sf").value, 10) || 3;
+    const show = document.getElementById("show").value === "yes";
+
+    let q;
+    if(mode === "horizontal"){
+      const p = makeHorizontalParams(diff);
+      q = horizontalQuestion(p,g,sfN,diff);
+    } else {
+      const p = makeUniLevelParams(diff, degMode);
+      q = unilevelQuestion(p,g,sfN,diff);
+    }
+    render(q, show);
+  }
+
+  document.getElementById("btn").addEventListener("click", generate);
+  // auto-regenerate if settings change (nice in Canva)
+  ["mode","difficulty","show","sf","g","degMode"].forEach(id=>{
+    document.getElementById(id).addEventListener("change", generate);
+  });
+
+  generate();
+</script>
+</body>
+</html>
